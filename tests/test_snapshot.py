@@ -70,25 +70,27 @@ class SnapshotTests(unittest.TestCase):
     def test_total_budget_and_three_shared_retries(self, urlopen, sleep):
         client = snapshot.Client()
         with patch("sys.stdout", new=io.StringIO()):
-            for index in range(22):
+            for index in range(26):
                 self.assertIsNone(client.fetch("https://example.invalid", str(index)))
-        self.assertEqual(client.requests, 25)
-        self.assertEqual(urlopen.call_count, 25)
+        self.assertEqual(client.requests, 29)
+        self.assertEqual(urlopen.call_count, 29)
         self.assertEqual(client.retry_budget, 0)
         with patch("sys.stdout", new=io.StringIO()):
             self.assertIsNone(client.fetch("https://example.invalid", "extra"))
-        self.assertEqual(urlopen.call_count, 25)
+        self.assertEqual(urlopen.call_count, 29)
 
     def test_build_deduplicates_and_separates_new_pools(self):
         class FakeClient:
             log = []
             errors = []
-            requests = 22
-            max_requests = 25
+            requests = 23
+            max_requests = 29
             interval = 13
 
             def fetch(self, url, label, list_key=None):
                 self.log.append({"source": label})
+                if "/pools/multi/" in url:
+                    return [{"attributes": {"address": "pump-fun-address", "reserve_in_usd": "1000", "launchpad_details": {"graduation_percentage": 87.5, "completed": False}}, "relationships": {"dex": {"data": {"id": "pump-fun"}}}}]
                 if "categories?" in url:
                     return [{"id": "other", "name": "Other"}, {"id": "solana-ecosystem", "name": "Solana Ecosystem", "market_cap_change_24h": -2}]
                 dex = url.split("/dexes/")[1].split("/")[0] if "/dexes/" in url else "new-pool-venue"
@@ -103,7 +105,11 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(len(data["categories"]["items"]), 1)
         self.assertEqual(data["categories"]["items"][0]["market_cap_change24h"], -2)
         self.assertTrue(data["collection"]["complete"])
-        self.assertEqual(data["collection"]["request_count"], 22)
+        self.assertEqual(data["collection"]["request_count"], 23)
+        self.assertEqual(data["collection"]["planned_requests"], 23)
+        pump = [row for row in data["pools"] if row["dex"] == "pump-fun"][0]
+        self.assertEqual(pump["graduation_percentage"], 87.5)
+        self.assertIs(pump["graduation_completed"], False)
         for dex in snapshot.DEXES:
             self.assertEqual(data["by_dex"][dex]["pool_count"], 1)
             self.assertEqual(len(data["by_dex"][dex]["buckets"]), 5)

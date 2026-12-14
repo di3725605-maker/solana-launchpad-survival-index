@@ -13,13 +13,15 @@ import contextlib, io, json, sys
 sys.path.insert(0, 'scripts')
 import snapshot
 class InMemoryClient:
-    requests = 22
-    max_requests = 25
+    requests = 23
+    max_requests = 29
     interval = 13
     errors = []
     def __init__(self): self.log = []
     def fetch(self, url, label, list_key=None):
         self.log.append({'source': label})
+        if '/pools/multi/' in url:
+            return [{'attributes': {'address': 'pump-fun-synthetic-address', 'reserve_in_usd': '1000', 'launchpad_details': {'graduation_percentage': 87.5, 'completed': False}}, 'relationships': {'dex': {'data': {'id': 'pump-fun'}}}}]
         if 'categories?' in url:
             return [{'id': 'solana-ecosystem', 'name': 'Solana Ecosystem', 'market_cap': 100000, 'volume_24h': 200, 'market_cap_change_24h': -2}]
         dex = url.split('/dexes/')[1].split('/')[0] if '/dexes/' in url else 'new-venue'
@@ -65,6 +67,8 @@ function harness(fetch) {
   loaded.elements.search.listeners.input();
   assert.match(loaded.elements['raw-body'].innerHTML, /No pools match/);
   assert.equal(loaded.elements.status.hidden, true);
+  assert.match(loaded.elements['stage-body'].innerHTML, /87\.5%|Bonding curve/);
+  assert.match(loaded.elements.insights.innerHTML, /\$10,000/);
 
   const partial = JSON.parse(JSON.stringify(data));
   partial.collection.complete = false;
@@ -72,7 +76,7 @@ function harness(fetch) {
   const partialLoad = harness(async () => ({ok:true, json:async () => partial}));
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(partialLoad.elements.status.hidden, false);
-  assert.match(partialLoad.elements['status-text'].textContent, /21 of 22/);
+  assert.match(partialLoad.elements['status-text'].textContent, /22 of 23/);
 
   const missing = harness(async () => ({ok:false, status:404}));
   await new Promise(resolve => setImmediate(resolve));

@@ -78,7 +78,7 @@ def metrics(rows):
 
 
 class Client:
-    def __init__(self, interval=13, max_requests=25):
+    def __init__(self, interval=13, max_requests=29):
         self.interval = interval
         self.max_requests = max_requests
         self.requests = 0
@@ -149,6 +149,10 @@ def normalize_pool(item, fallback_dex=None):
     relationships = item.get("relationships") or {}
     dex = ((relationships.get("dex") or {}).get("data") or {}).get("id") or fallback_dex
     volume = attrs.get("volume_usd") or {}
+    launchpad = attrs.get("launchpad_details") or {}
+    graduation = number(launchpad.get("graduation_percentage"))
+    if graduation is not None and graduation > 100:
+        graduation = None
     return {
         "name": str(attrs.get("name") or address),
         "dex": dex,
@@ -156,6 +160,8 @@ def normalize_pool(item, fallback_dex=None):
         "reserve": number(attrs.get("reserve_in_usd")),
         "volume24h": number(volume.get("h24")),
         "address": address,
+        "graduation_percentage": graduation,
+        "graduation_completed": launchpad.get("completed") if isinstance(launchpad.get("completed"), bool) else None,
     }
 
 
@@ -180,6 +186,17 @@ def build_snapshot(client):
                     rejected += 1
         coverage[dex] = {"requested_pages": list(range(1, 6)), "successful_pages": successful_pages, "rejected_rows": rejected}
 
+    pump_addresses = [row["address"] for row in raw_pools.values() if row["dex"] == "pump-fun"]
+    graduation_chunks = [pump_addresses[i:i + 30] for i in range(0, len(pump_addresses), 30)]
+    for index, chunk in enumerate(graduation_chunks, 1):
+        url = "https://api.geckoterminal.com/api/v2/networks/solana/pools/multi/" + ",".join(chunk)
+        rows = client.fetch(url, f"pump.fun graduation {index}/{len(graduation_chunks)}", "data")
+        for item in rows or []:
+            enriched = normalize_pool(item, "pump-fun")
+            if enriched and enriched["address"] in raw_pools:
+                raw_pools[enriched["address"]]["graduation_percentage"] = enriched["graduation_percentage"]
+                raw_pools[enriched["address"]]["graduation_completed"] = enriched["graduation_completed"]
+    planned_requests = 20 + len(graduation_chunks) + 2
     new_rows = client.fetch("https://api.coingecko.com/api/v3/onchain/networks/solana/new_pools?page=1", "CoinGecko new pools", "data")
     new_pools = {}
     for item in new_rows or []:
@@ -218,12 +235,13 @@ def build_snapshot(client):
             "birth_liquidity": "Median observed reserve of CoinGecko new_pools page 1. This is a birth-liquidity proxy at collection time, not a measurement at creation. This separate sample is excluded from survival denominators.",
             "coverage": "Five transaction-ranked pages per DEX; address deduplication, retaining the first observation. Moving pagination can overlap or skip pools. DEX labels describe pool venues, not token launch origin or graduation.",
             "volume": "24-hour volume sums known nonnegative values only. Unknown volume stays null when no values are available.",
+            "graduation": "pump.fun pools are enriched via the GeckoTerminal multi-pool endpoint, which returns launchpad_details (graduation_percentage, completed); the DEX list endpoint does not. Other venues carry null. Venue labels still do not prove a token's launch origin: PumpSwap also hosts direct launches, so PumpSwap stages are labelled by venue and age, not as confirmed graduates.",
         },
         "thresholds_usd": [1000, 10000], "age_buckets": list(BUCKETS),
         "overall": metrics(pools), "by_dex": by_dex, "pools": pools,
         "new_pools": {"available": new_rows is not None, "summary": metrics(list(new_pools.values())), "pools": list(new_pools.values())},
         "categories": {"available": bool(category_rows), "selection": "solana-related" if solana_categories else "top-5-by-market-cap", "items": categories},
-        "collection": {"complete": len(client.log) == 22, "request_count": client.requests, "request_limit": client.max_requests, "interval_seconds": client.interval, "coverage": coverage, "sources": client.log, "errors": client.errors},
+        "collection": {"complete": len(client.log) == planned_requests, "planned_requests": planned_requests, "request_count": client.requests, "request_limit": client.max_requests, "interval_seconds": client.interval, "coverage": coverage, "sources": client.log, "errors": client.errors},
         "attribution": ["CoinGecko", "GeckoTerminal"],
     }
 

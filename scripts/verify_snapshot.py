@@ -21,7 +21,7 @@ def main():
     assert len({row["address"] for row in data["pools"]}) == len(data["pools"])
     assert data["overall"] == metrics(data["pools"])
     for row in data["pools"] + data["new_pools"]["pools"]:
-        assert set(row) == {"name", "dex", "created_at", "reserve", "volume24h", "address"}
+        assert set(row) == {"name", "dex", "created_at", "reserve", "volume24h", "address", "graduation_percentage", "graduation_completed"}
     for dex in DEXES:
         rows = [row for row in data["pools"] if row["dex"] == dex]
         stats = data["by_dex"][dex]
@@ -35,12 +35,16 @@ def main():
         assert sum(row["pool_count"] for row in stats["buckets"]) + stats["unbucketed_count"] == len(rows)
         print(f"{dex}: {len(rows)} pools; {len(data['collection']['coverage'][dex]['successful_pages'])}/5 pages")
     assert data["new_pools"]["summary"] == metrics(data["new_pools"]["pools"])
-    assert data["collection"]["request_count"] <= 25
-    assert data["collection"]["complete"] == (len(data["collection"]["sources"]) == 22)
+    assert data["collection"]["request_count"] <= 29
+    assert data["collection"]["complete"] == (len(data["collection"]["sources"]) == data["collection"]["planned_requests"])
     print(f"Overall: {data['overall']['pool_count']} pools")
     for threshold in (1000, 10000):
         value = data["overall"][f"share_ge_{threshold}"]
         print(f"Reserve >= ${threshold:,}: {value:.2%}" if value is not None else f"Reserve >= ${threshold:,}: unavailable")
+    pump = [row for row in data["pools"] if row["dex"] == "pump-fun"]
+    known = [row["graduation_percentage"] for row in pump if row["graduation_percentage"] is not None]
+    assert all(0 <= value <= 100 for value in known)
+    print(f"pump.fun graduation known: {len(known)}/{len(pump)}; completed: {sum(row['graduation_completed'] is True for row in pump)}")
     print(f"Generated: {data['generated_at']}; complete: {data['collection']['complete']}")
     print("Snapshot schema and recomputed aggregates verified.")
 

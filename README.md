@@ -1,6 +1,6 @@
 # Solana Launchpad Survival Index
 
-**Beyond the launch. Follow the liquidity.** A static analytics MVP for the Superteam × CoinGecko Long Tail hackathon, Analytics track. Compare the share of observable active Solana pools holding reserves of **at least $1,000** and **at least $10,000**, by pool age and DEX: `pump-fun`, `pumpswap`, `raydium`, and `meteora`.
+**Beyond the launch. Follow the liquidity.** A static analytics MVP for the Superteam × CoinGecko Long Tail hackathon, Analytics track. Compare the share of observable active Solana pools holding reserves of **at least $1,000** and **at least $10,000**, by pool age and DEX: `pump-fun`, `pumpswap`, `raydium`, and `meteora`. A stage-aware lifecycle profile (pump.fun bonding curve → new PumpSwap pools → PumpSwap days 1–7 → mature Raydium/Meteora 30d+ benchmarks) sits above the age matrix, with real `launchpad_details` graduation progress for pump.fun pools.
 
 ## Run locally
 
@@ -15,7 +15,7 @@ python3 -m http.server 8000
 
 Open `http://localhost:8000`. Serve the directory over HTTP; opening `index.html` with `file://` prevents the browser from fetching the JSON. The server stays running until Ctrl+C. The dashboard fetches only `data/snapshot.json`; it does not poll third-party APIs. Run the collector again to refresh the data.
 
-The normal collection makes **22 requests**: five pages per DEX, one new-pools request, and one categories request. Requests start at least **13 seconds apart**, so a healthy run takes about five minutes. Each failing endpoint can retry once after a wait, with **three retries shared across the run** to cap the total at **25 requests** while preserving a request for every planned endpoint. `Retry-After` is respected. Progress is printed as requests finish.
+The normal collection makes **26 requests**: five pages per DEX (20), four GeckoTerminal multi-pool requests enriching the ~100 pump.fun pools with graduation data (30 addresses each), one new-pools request, and one categories request. Requests start at least **13 seconds apart**, so a healthy run takes about six minutes. Each failing endpoint can retry once after a wait, with **three retries shared across the run** to cap the total at **29 requests** while preserving a request for every planned endpoint. `Retry-After` is respected. Progress is printed as requests finish.
 
 The collector writes `data/snapshot.json` atomically. A partial collection includes successful pages, explicit coverage, and errors; the UI labels it partial. If every DEX request fails, it exits nonzero and preserves any existing snapshot. No replacement or demo numbers are generated. Without a snapshot the UI displays collection instructions.
 
@@ -28,6 +28,8 @@ python3 scripts/snapshot.py --output data/snapshot.json
 ## What the dashboard shows
 
 - Pools sampled, overall ≥$10k share, median observed reserves, and a new-pool birth-liquidity proxy.
+- A stage-aware lifecycle profile with ≥$1k / ≥$10k shares, sample sizes, median reserves, and pump.fun graduation distribution (median, share under 20%, share over 80%).
+- Three insight cards computed from the snapshot at runtime (threshold gap, bonding-curve ceiling, mature-pool depth).
 - An interactive DEX × age matrix with ≥$1k / ≥$10k threshold switching and visible sample sizes.
 - Full bucket metrics: pool count, known-reserve count, both shares, median reserve, and total 24h volume.
 - Solana-related CoinGecko category context, or the top five categories by market cap when no Solana-related category is present.
@@ -42,6 +44,7 @@ The Python collector calls keyless CoinGecko and GeckoTerminal endpoints. The br
 | Source | Endpoint | Purpose |
 | --- | --- | --- |
 | GeckoTerminal | `https://api.geckoterminal.com/api/v2/networks/solana/dexes/{dex}/pools?page={1..5}&sort=h24_tx_count_desc` | Observable pool addresses, names, creation timestamps, reserves, 24h volumes, and DEX relationships. |
+| GeckoTerminal | `https://api.geckoterminal.com/api/v2/networks/solana/pools/multi/{addresses}` | `launchpad_details` for pump.fun pools: `graduation_percentage` and `completed`. The DEX list endpoint does not return these fields; the multi-pool endpoint does, keyless. |
 | CoinGecko onchain | `https://api.coingecko.com/api/v3/onchain/networks/solana/new_pools?page=1` | Separate recent-pool sample and observed birth-liquidity proxy. |
 | CoinGecko categories | `https://api.coingecko.com/api/v3/coins/categories?order=market_cap_desc` | Wider market context: market cap, 24h volume, and market-cap change. |
 
@@ -80,6 +83,8 @@ For each DEX and bucket:
 
 Invalid, negative, nonfinite, or missing numeric values remain `null`. They are excluded from the relevant numeric denominator or aggregation, never imputed as zero. An empty numeric group has `null` shares, median, and volume. Pool counts and known-value counts expose those denominators. Invalid, absent, or future creation timestamps remain in overall and DEX totals but are excluded from age buckets and reported as `unbucketed_count`.
 
+**Graduation** is measured, not inferred from venue: pump.fun rows carry `graduation_percentage` / `graduation_completed` from GeckoTerminal `launchpad_details`. Venue labels still do not prove launch origin — PumpSwap also hosts direct launches, so PumpSwap stages are labelled by venue and age, never as confirmed graduates. A bonding-curve reserve is bounded by the curve ceiling and is not AMM depth; a low pump.fun ≥$10k share is largely definitional, not a failure rate. The stage profile is **cross-sectional, not cohort**: each stage is an independent transaction-ranked sample at one point in time, no pool is tracked between stages, and older stages are survivor-biased because dead or inactive pools are absent.
+
 **Birth liquidity** is a proxy: the median reserve observed in CoinGecko `new_pools` page 1 during collection. It is not historical liquidity at the instant of creation. This sample can include any Solana DEX and is deduplicated separately; it never enters the survival denominator. Category context is also separate.
 
 Reserves measure observed depth, not executable trade size or future retention. A single snapshot groups pools of different ages; it does not follow the same cohort over time. There is no historical retention time series. `collection_started_at`, `generated_at`, and per-endpoint `fetched_at` document the collection window.
@@ -95,10 +100,10 @@ Reserves measure observed depth, not executable trade size or future retention. 
 | `thresholds_usd`, `age_buckets` | Fixed grouping parameters. |
 | `overall` | Summary of deduplicated DEX sample. |
 | `by_dex.{dex}` | DEX summary, unbucketed count, and five `buckets` records. |
-| `pools[]` | Normalized source rows: `name`, `dex`, `created_at`, `reserve`, `volume24h`, `address`. |
+| `pools[]` | Normalized source rows: `name`, `dex`, `created_at`, `reserve`, `volume24h`, `address`, `graduation_percentage`, `graduation_completed` (graduation fields are pump.fun-only, `null` elsewhere). |
 | `new_pools` | Availability, separate summary, and normalized recent-pool rows. |
 | `categories` | Availability, selection rule, and category items. |
-| `collection` | Completeness, request count/limit/spacing, per-DEX page coverage, source URLs/timestamps, and errors. |
+| `collection` | Completeness, planned/request count, limit/spacing, per-DEX page coverage, source URLs/timestamps, and errors. |
 | `attribution` | CoinGecko and GeckoTerminal. |
 
 Summary objects contain `pool_count`, `reserve_known_count`, `volume_known_count`, `count_ge_1000`, `count_ge_10000`, `share_ge_1000`, `share_ge_10000`, `median_reserve`, and `total_volume24h`. Each bucket adds `age_bucket`.
@@ -127,11 +132,9 @@ python3 scripts/verify_snapshot.py
 
 Open the served dashboard, switch thresholds, expand bucket metrics, and search an address from the JSON. Confirm `generated_at` and collection coverage before capturing screenshots.
 
-### Build verification status — December 13, 2026
+### Build verification status — December 14, 2026
 
-Python compilation, seven collector/calculation tests, and the dashboard JavaScript contract checks pass. The dashboard checks execute its actual inline script against synthetic in-memory collector output; they cover threshold switching, search, escaping, empty groups, partial coverage, missing snapshots, and schema errors. These checks do not establish browser layout or successful HTTP serving.
-
-Live collection was attempted in this workspace. The execution sandbox denied socket creation with `Operation not permitted`; the request to run with network access was rejected with `approval request failed`. Local `http.server` startup was blocked by the same socket restriction, and its approval request also failed. No live `data/snapshot.json` was created, and no live pool counts or shares are claimed. Run the collection, live verifier, and HTTP server above once socket access is enabled.
+Python compilation, seven collector/calculation tests, and the dashboard JavaScript contract checks pass, including graduation enrichment and stage-profile rendering against synthetic in-memory collector output. Live snapshots were collected on December 13 and refreshed on December 14, 2026; `scripts/verify_snapshot.py` recomputes every aggregate from the raw pool rows and checks graduation coverage. The live app is served from GitHub Pages (see the repository description / submission link) with CoinGecko + GeckoTerminal attribution on every data view.
 
 ## AI disclosure and human audit
 
@@ -139,14 +142,17 @@ Built with AI coding assistants, with copy adapted from the supplied Gemini draf
 
 **Human-audited: pending team sign-off.** The human hackathon team should review the live snapshot, source endpoints, calculations, caveats, and UI before submission, then record the reviewer and date here. Automated checks are not represented as a completed human audit.
 
-## Screenshot placeholders
+## Screenshots
 
-- [ ] `screenshots/overview.png` — title, UTC timestamp, KPI cards, and ≥$10k matrix.
-- [ ] `screenshots/bucket-details.png` — both thresholds, sample sizes, medians, and volumes.
-- [ ] `screenshots/methodology.png` — scope, upper-bound wording, and attribution.
-- [ ] `screenshots/mobile.png` — narrow-screen dashboard and readable table scrolling.
+Captured December 14, 2026 from the live snapshot above (CoinGecko + GeckoTerminal data, attribution visible in-frame):
 
-Capture screenshots after collecting live data. No screenshot or data artifact is fabricated.
+![Overview: KPI cards and stage profile](screenshots/overview.png)
+
+![Lifecycle stage profile with graduation distribution](screenshots/stage-profile.png)
+
+![Methodology and observation bounds](screenshots/methodology.png)
+
+![Mobile view](screenshots/mobile.png)
 
 ## License
 
