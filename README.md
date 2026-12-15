@@ -1,6 +1,6 @@
 # Solana Launchpad Survival Index
 
-**Beyond the launch. Follow the liquidity.** A static analytics MVP for the Superteam × CoinGecko Long Tail hackathon, Analytics track. Compare the share of observable active Solana pools holding reserves of **at least $1,000** and **at least $10,000**, by pool age and DEX: `pump-fun`, `pumpswap`, `raydium`, and `meteora`. A stage-aware lifecycle profile (pump.fun bonding curve → new PumpSwap pools → PumpSwap days 1–7 → mature Raydium/Meteora 30d+ benchmarks) sits above the age matrix, with real `launchpad_details` graduation progress for pump.fun pools.
+**Beyond the launch. Follow the liquidity.** A static analytics MVP for the Superteam × CoinGecko Long Tail hackathon, Analytics track. Built new during the hackathon window (first commit December 13, 2026; polished December 14, 2026) — not an existing project. Live app: https://di3725605-maker.github.io/solana-launchpad-survival-index/ Compare the share of observable active Solana pools holding reserves of **at least $1,000** and **at least $10,000**, by pool age and DEX: `pump-fun`, `pumpswap`, `raydium`, and `meteora`. A stage-aware lifecycle profile (pump.fun bonding curve → new PumpSwap pools → PumpSwap days 1–7 → mature Raydium/Meteora 30d+ benchmarks) sits above the age matrix, with real `launchpad_details` graduation progress for pump.fun pools.
 
 ## Run locally
 
@@ -36,6 +36,12 @@ python3 scripts/snapshot.py --output data/snapshot.json
 - A searchable pool table, downloadable JSON, UTC collection timestamp, coverage details, and source attribution.
 
 All displayed data values come from the snapshot at runtime. Empty groups and missing metrics display “—”, not zero. Thresholds, age boundaries, and requested page counts are fixed methodology parameters.
+
+## What this means
+
+- **For traders — depth, not presence.** A pool existing in an index is not a pool you can trade size in. Use the ≥$10,000 share and median reserve for the venue and age you are looking at as a first slippage sanity check, then verify the individual pool before sizing.
+- **For builders — graduation is the cliff.** On the bonding curve, reserve depth is capped by design, so judge that stage by graduation progress. The real liquidity test starts after migration, where most young AMM pools are still shallow — plan incentives and LP depth for that window, not just launch day.
+- **For everyone — this is a ceiling.** Every share here is an upper bound over observable active pools. Drained and inactive pools are already gone from the sample, so the true survival rate of all launches is lower.
 
 ## How CoinGecko API is used
 
@@ -132,9 +138,9 @@ python3 scripts/verify_snapshot.py
 
 Open the served dashboard, switch thresholds, expand bucket metrics, and search an address from the JSON. Confirm `generated_at` and collection coverage before capturing screenshots.
 
-### Build verification status — December 14, 2026
+### Build verification status — December 16, 2026 (WIB)
 
-Python compilation, seven collector/calculation tests, and the dashboard JavaScript contract checks pass, including graduation enrichment and stage-profile rendering against synthetic in-memory collector output. Live snapshots were collected on December 13 and refreshed on December 14, 2026; `scripts/verify_snapshot.py` recomputes every aggregate from the raw pool rows and checks graduation coverage. The live app is served from GitHub Pages (see the repository description / submission link) with CoinGecko + GeckoTerminal attribution on every data view.
+Python compilation, seven collector/calculation tests, and the dashboard JavaScript contract checks pass, including graduation enrichment and stage-profile rendering against synthetic in-memory collector output. Live snapshots were collected on December 13, refreshed on December 14, and frozen for submission on December 16, 2026 WIB (snapshot generated 2026-12-15T19:12:05Z, complete coverage, 26/26 planned requests); `scripts/verify_snapshot.py` recomputes every aggregate from the raw pool rows and checks graduation coverage. Frozen headline numbers: 400 observable pools, 85.75% with reserves ≥ $1,000, 44.00% ≥ $10,000, median reserve $4,410.20, pump.fun graduation known for 93/100 sampled pools with 15 completed. The live app is served from GitHub Pages with CoinGecko + GeckoTerminal attribution on every data view.
 
 ## AI disclosure and human audit
 
@@ -144,7 +150,7 @@ Built with AI coding assistants, with copy adapted from the supplied Gemini draf
 
 ## Screenshots
 
-Captured December 14, 2026 from the live snapshot above (CoinGecko + GeckoTerminal data, attribution visible in-frame):
+Captured December 14, 2026 from that day's live snapshot (CoinGecko + GeckoTerminal data, attribution visible in-frame); the live app now serves the frozen December 16, 2026 (WIB) snapshot with the headline numbers above:
 
 ![Overview: KPI cards and stage profile](screenshots/overview.png)
 
